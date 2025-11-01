@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sensor Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+
+    <style>
+        /* General & Dashboard Styles */
+        :root {
+            --bg-gradient-start: #1e3a8a;
+            --bg-gradient-end: #3b82f6;
+            --card-bg: rgba(255, 255, 255, 0.1);
+            --text-color: #f1f5f9;
+            --text-muted: #94a3b8;
+            --accent-color: #60a5fa;
+            --green-accent: #4ade80; /* Added for live indicator */
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            background: linear-gradient(135deg, var(--bg-gradient-start), var(--bg-gradient-end));
+            color: var(--text-color);
+            min-height: 100vh;
+        }
+        .hidden { display: none !important; }
+
+        /* Dashboard Container */
+        #dashboard-container {
+            padding: 2rem;
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .dashboard-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+        .header-title h1 { margin: 0; font-size: 1.5rem; font-weight: 600; }
+        .header-actions { display: flex; gap: 1rem; }
+        .header-button {
+            display: flex; align-items: center; gap: 0.5rem; /* For icon alignment */
+            padding: 0.6rem 1.2rem; background-color: var(--card-bg); color: var(--text-color);
+            border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; cursor: pointer;
+            font-size: 0.9rem; font-weight: 500; transition: background-color 0.2s ease, transform 0.2s ease;
+        }
+        .header-button:hover { background-color: rgba(255, 255, 255, 0.2); transform: translateY(-2px); }
+        .header-button svg { width: 16px; height: 16px; } /* Icon styling */
+        
+        .sensor-group { margin-bottom: 2rem; }
+        .sensor-group h2 {
+            font-size: 1.2rem; font-weight: 500; color: var(--text-muted);
+            margin-bottom: 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .sensor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; }
+        .chart-card {
+            background: var(--card-bg); border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 16px; padding: 1.5rem; backdrop-filter: blur(10px);
+            transition: transform 0.3s ease, box-shadow 0.3s ease; /* --- STYLING: Added transition for hover effect --- */
+        }
+        /* --- STYLING: Added hover effect for cards --- */
+        .chart-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+        }
+        .card-header { display: flex; justify-content: space-between; align-items: flex-start; }
+        .card-header h3 { margin: 0 0 0.5rem 0; font-size: 0.9rem; font-weight: 500; color: var(--text-muted); text-transform: uppercase; }
+        .current-reading-wrapper { text-align: right; }
+        .current-reading { 
+            font-size: 2.5rem; font-weight: 700; margin: 0; color: var(--text-color); 
+            display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; /* --- STYLING: Flexbox for live indicator --- */
+        }
+        .chart-container { position: relative; height: 120px; margin-top: 1.5rem; }
+
+        /* --- STYLING: Added live indicator dot and animation --- */
+        .live-indicator {
+            width: 10px; height: 10px; background-color: var(--green-accent);
+            border-radius: 50%; box-shadow: 0 0 8px var(--green-accent);
+            animation: pulse 1.5s infinite ease-in-out;
+        }
+        @keyframes pulse {
+            0% { transform: scale(0.9); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.7; }
+            100% { transform: scale(0.9); opacity: 1; }
+        }
+
+        /* --- Login/Signup Page Styles (unchanged) --- */
+        #auth-container { display: flex; justify-content: center; align-items: center; height: 100vh; background-image: url('https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&q=80'); background-size: cover; background-position: center; }
+        .auth-box { background: rgba(235, 240, 235, 0.95); padding: 2.5rem; border-radius: 16px; width: 350px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.15); color: #333; }
+        .auth-box h2 { color: #000; font-weight: 700; margin-top: 0; margin-bottom: 2rem; font-size: 1.8rem; }
+        .auth-box input { width: 100%; padding: 12px 20px; margin-bottom: 1.2rem; border-radius: 50px; border: 1px solid #ccc; background: #fff; color: #333; box-sizing: border-box; font-size: 1rem; }
+        .auth-box input::placeholder { color: #999; }
+        .auth-box button { width: 100%; padding: 12px; border-radius: 50px; border: none; background: #4F7942; color: white; font-weight: bold; cursor: pointer; font-size: 1.1rem; margin-top: 1rem; transition: background-color 0.2s ease; }
+        .auth-box button:hover { background: #416436; }
+        .auth-box p { margin-top: 2rem; color: #555; font-size: 0.9rem; }
+        .toggle-link { color: #007bff; cursor: pointer; font-weight: 500; }
+        .toggle-link:hover { text-decoration: underline; }
+
+        /* --- STYLING: Enhanced "About" Modal styles --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(5px);
+            display: flex; justify-content: center; align-items: center; z-index: 1000;
+            animation: fadeIn 0.3s ease;
+        }
+        .modal-content {
+            background: #1a202c; /* Darker, more solid background */
+            color: var(--text-color); padding: 2.5rem; border-radius: 16px;
+            max-width: 600px; width: 90%; position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2); border: 1px solid rgba(255, 255, 255, 0.2);
+            animation: slideInDown 0.4s ease-out; /* Slide-in animation */
+        }
+        @keyframes slideInDown {
+            from { transform: translateY(-30px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .modal-content h2 { margin-top: 0; color: var(--accent-color); font-size: 1.8rem; }
+        .modal-content p { line-height: 1.6; color: var(--text-muted); }
+        .modal-content ul { list-style: none; padding-left: 0; }
+        .modal-content li {
+            padding: 0.75rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .modal-content li strong { color: var(--text-color); }
+        .close-button {
+            position: absolute; top: 1rem; right: 1.5rem; font-size: 2rem;
+            color: var(--text-muted); cursor: pointer; transition: color 0.2s ease, transform 0.2s ease;
+        }
+        .close-button:hover { color: var(--text-color); transform: rotate(90deg); }
+
+    </style>
+</head>
+<body>
+
+    <div id="auth-container">
+        <div class="auth-box">
+            <form id="login-form">
+                <h2>Login</h2>
+                <input type="text" placeholder="Username" required>
+                <input type="password" placeholder="Password" required>
+                <button type="submit">Continue</button>
+                <p>New User? <span class="toggle-link" onclick="showSignup()">Sign up here</span></p>
+            </form>
+            <form id="signup-form" class="hidden">
+                <h2>Create Account</h2>
+                <input type="text" placeholder="Username" required>
+                <input type="password" placeholder="Password" required>
+                <button type="submit">Sign Up</button>
+                <p>Have an account? <span class="toggle-link" onclick="showLogin()">Login</span></p>
+            </form>
+        </div>
+    </div>
+
+    <div id="dashboard-container" class="hidden">
+        <header class="dashboard-header">
+            <div class="header-title"><h1>Dashboard</h1></div>
+            <div class="header-actions">
+                <button id="about-button" class="header-button">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" /></svg>
+                    About
+                </button>
+                <button id="logout-button" class="header-button">Logout</button>
+            </div>
+        </header>
+        <main>
+            <div class="sensor-group">
+                <h2>DHT11 Sensor</h2>
+                <div class="sensor-grid">
+                    <div class="chart-card">
+                        <div class="card-header">
+                            <div><h3>Temperature</h3></div>
+                            <div class="current-reading-wrapper"><p class="current-reading"><span id="dht-temp">-- °C</span> <span class="live-indicator"></span></p></div>
+                        </div>
+                        <div class="chart-container"><canvas id="dhtTempChart"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="card-header">
+                            <div><h3>Humidity</h3></div>
+                            <div class="current-reading-wrapper"><p class="current-reading"><span id="dht-humidity">-- %</span> <span class="live-indicator"></span></p></div>
+                        </div>
+                        <div class="chart-container"><canvas id="dhtHumidityChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+            <div class="sensor-group">
+                <h2>BMP180 Sensor</h2>
+                <div class="sensor-grid">
+                    <div class="chart-card">
+                        <div class="card-header">
+                             <div><h3>Temperature</h3></div>
+                            <div class="current-reading-wrapper"><p class="current-reading"><span id="bmp-temp">-- °C</span> <span class="live-indicator"></span></p></div>
+                        </div>
+                        <div class="chart-container"><canvas id="bmpTempChart"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="card-header">
+                             <div><h3>Air Pressure</h3></div>
+                            <div class="current-reading-wrapper"><p class="current-reading"><span id="bmp-pressure">-- hPa</span> <span class="live-indicator"></span></p></div>
+                        </div>
+                        <div class="chart-container"><canvas id="bmpPressureChart"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="card-header">
+                             <div><h3>Altitude</h3></div>
+                            <div class="current-reading-wrapper"><p class="current-reading"><span id="bmp-altitude">-- m</span> <span class="live-indicator"></span></p></div>
+                        </div>
+                        <div class="chart-container"><canvas id="bmpAltitudeChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+            <div class="sensor-group">
+                <h2>YL-83 Rain Sensor</h2>
+                <div class="sensor-grid">
+                    <div class="chart-card">
+                        <div class="card-header">
+                             <div><h3>Rain Detection</h3></div>
+                            <div class="current-reading-wrapper"><p class="current-reading"><span id="yl83-rain">--</span> <span class="live-indicator"></span></p></div>
+                        </div>
+                        <div class="chart-container"><canvas id="yl83RainChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="about-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <span id="close-modal-button" class="close-button">&times;</span>
+            <h2>About This Weather Station</h2>
+            <p>A weather station is a device equipped with sensors to gather atmospheric data. This data helps in monitoring environmental conditions and forecasting weather patterns.</p>
+            <p>This dashboard visualizes real-time data from several sensors:</p>
+            <ul>
+                <li><strong>DHT11:</strong> Measures ambient temperature and relative humidity.</li>
+                <li><strong>BMP180:</strong> Measures barometric pressure, temperature, and calculates altitude.</li>
+                <li><strong>YL-83:</strong> A rain sensor that detects moisture. A lower analog reading indicates the presence of water.</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const authContainer = document.getElementById('auth-container');
+        const dashboardContainer = document.getElementById('dashboard-container');
+        const loginForm = document.getElementById('login-form');
+        const signupForm = document.getElementById('signup-form');
+        const logoutButton = document.getElementById('logout-button');
+        const aboutButton = document.getElementById('about-button');
+        const aboutModal = document.getElementById('about-modal');
+        const closeModalButton = document.getElementById('close-modal-button');
+
+        let dataFetchInterval;
+        let charts = {};
+
+        function createOrUpdateChart(canvasId, labels, data, chartLabel, color, unit) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            const gradient = ctx.createLinearGradient(0, 0, 0, 120);
+            gradient.addColorStop(0, `${color}40`);
+            gradient.addColorStop(1, `${color}00`);
+            const chartConfig = { type: 'line', data: { labels, datasets: [{ label: chartLabel, data, borderColor: color, backgroundColor: gradient, borderWidth: 2, pointRadius: 2, pointBackgroundColor: color, tension: 0.4, fill: true }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: false, ticks: { color: 'rgba(255,255,255,0.7)' }, grid: { color: 'rgba(255,255,255,0.1)' } }, x: { type: 'time', time: { unit: 'minute', displayFormats: { minute: 'h:mm a' } }, ticks: { color: 'rgba(255,255,255,0.7)' }, grid: { display: false } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.parsed.y.toFixed(2)} ${unit}` } } } } };
+            if (charts[canvasId]) {
+                charts[canvasId].data.labels = labels;
+                charts[canvasId].data.datasets[0].data = data;
+                charts[canvasId].update();
+            } else {
+                charts[canvasId] = new Chart(ctx, chartConfig);
+            }
+        }
+
+        async function fetchSensorData() {
+            // --- ThingSpeak Details ---
+            const DHT_CHANNEL_ID = '3097184';
+            const DHT_READ_API_KEY = 'ZUALR6N6XVUPIWLJ';
+            const BMP_CHANNEL_ID = '3097236';
+            const BMP_READ_API_KEY = '3HXJK8XVXD4I2AO7';
+            const YL83_CHANNEL_ID = '3114394';
+            const YL83_READ_API_KEY = 'QN0K84JTR6EV6OUZ';
+            const RESULTS_COUNT = 20;
+            // -------------------------
+
+            const dhtUrl = `https://api.thingspeak.com/channels/${DHT_CHANNEL_ID}/feeds.json?api_key=${DHT_READ_API_KEY}&results=${RESULTS_COUNT}`;
+            const bmpUrl = `https://api.thingspeak.com/channels/${BMP_CHANNEL_ID}/feeds.json?api_key=${BMP_READ_API_KEY}&results=${RESULTS_COUNT}`;
+            const yl83Url = `https://api.thingspeak.com/channels/${YL83_CHANNEL_ID}/feeds.json?api_key=${YL83_READ_API_KEY}&results=${RESULTS_COUNT}`;
+
+            try {
+                const [dhtResponse, bmpResponse, yl83Response] = await Promise.all([
+                    fetch(dhtUrl), fetch(bmpUrl), fetch(yl83Url)
+                ]);
+
+                if (!dhtResponse.ok || !bmpResponse.ok || !yl83Response.ok) {
+                    console.error("Error fetching from ThingSpeak API"); return;
+                }
+
+                const dhtData = await dhtResponse.json();
+                const bmpData = await bmpResponse.json();
+                const yl83Data = await yl83Response.json();
+
+                const data = { dhtFeeds: dhtData.feeds, bmpFeeds: bmpData.feeds, yl83Feeds: yl83Data.feeds };
+
+                // DHT11 Data Processing
+                if (data.dhtFeeds && data.dhtFeeds.length > 0) {
+                    const latest = data.dhtFeeds[data.dhtFeeds.length - 1];
+                    document.getElementById('dht-temp').textContent = `${parseFloat(latest.field1).toFixed(2)} °C`;
+                    document.getElementById('dht-humidity').textContent = `${parseFloat(latest.field2).toFixed(2)} %`;
+                    const labels = data.dhtFeeds.map(f => new Date(f.created_at));
+                    createOrUpdateChart('dhtTempChart', labels, data.dhtFeeds.map(f => f.field1), 'Temperature', '#facc15', '°C');
+                    createOrUpdateChart('dhtHumidityChart', labels, data.dhtFeeds.map(f => f.field2), 'Humidity', '#38bdf8', '%');
+                }
+
+                // BMP180 Data Processing
+                if (data.bmpFeeds && data.bmpFeeds.length > 0) {
+                    const latest = data.bmpFeeds[data.bmpFeeds.length - 1];
+                    document.getElementById('bmp-temp').textContent = `${parseFloat(latest.field1).toFixed(2)} °C`;
+                    document.getElementById('bmp-pressure').textContent = `${parseFloat(latest.field2).toFixed(2)} hPa`;
+                    document.getElementById('bmp-altitude').textContent = `${parseFloat(latest.field3).toFixed(2)} m`;
+                    const labels = data.bmpFeeds.map(f => new Date(f.created_at));
+                    createOrUpdateChart('bmpTempChart', labels, data.bmpFeeds.map(f => f.field1), 'Temperature', '#f08080', '°C');
+                    createOrUpdateChart('bmpPressureChart', labels, data.bmpFeeds.map(f => f.field2), 'Pressure', '#4ade80', 'hPa');
+                    createOrUpdateChart('bmpAltitudeChart', labels, data.bmpFeeds.map(f => f.field3), 'Altitude', '#c084fc', 'm');
+                }
+
+                // YL-83 Data Processing
+                if (data.yl83Feeds && data.yl83Feeds.length > 0) {
+                    const latest = data.yl83Feeds[data.yl83Feeds.length - 1];
+                    document.getElementById('yl83-rain').textContent = `${parseFloat(latest.field1).toFixed(0)}`;
+                    const labels = data.yl83Feeds.map(f => new Date(f.created_at));
+                    createOrUpdateChart('yl83RainChart', labels, data.yl83Feeds.map(f => f.field1), 'Rain Value', '#60a5fa', 'value');
+                }
+
+            } catch (error) { console.error('Failed to fetch or process sensor data:', error); }
+        }
+
+        // --- Event Listeners and Functions ---
+        function showLogin() { loginForm.classList.remove('hidden'); signupForm.classList.add('hidden'); }
+        function showSignup() { loginForm.classList.add('hidden'); signupForm.classList.remove('hidden'); }
+        function showDashboard() { authContainer.classList.add('hidden'); dashboardContainer.classList.remove('hidden'); fetchSensorData(); dataFetchInterval = setInterval(fetchSensorData, 20000); }
+        function showAuth() { authContainer.classList.remove('hidden'); dashboardContainer.classList.add('hidden'); clearInterval(dataFetchInterval); }
+        
+        loginForm.addEventListener('submit', (e) => { e.preventDefault(); showDashboard(); });
+        signupForm.addEventListener('submit', (e) => { e.preventDefault(); alert('Signup successful! Please log in.'); showLogin(); });
+        logoutButton.addEventListener('click', showAuth);
+
+        aboutButton.addEventListener('click', () => aboutModal.classList.remove('hidden'));
+        closeModalButton.addEventListener('click', () => aboutModal.classList.add('hidden'));
+        aboutModal.addEventListener('click', (event) => {
+            if (event.target === aboutModal) { aboutModal.classList.add('hidden'); }
+        });
+    </script>
+</body>
+</html>
